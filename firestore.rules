@@ -1,0 +1,144 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - fullName: string (optional)
+    //   - role: string (required, enum: ["seeker", "recruiter"])
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: jobs
+    // Document ID: jobId (auto-generated)
+    // Fields:
+    //   - id: string (required)
+    //   - recruiterId: string (required, UID)
+    //   - title: string (required)
+    //   - company: string (required)
+    //   - location: string (required)
+    //   - type: string (required, enum: ["Full-time", "Part-time", "Contract", "Remote"])
+    //   - salary: string (required)
+    //   - description: string (required)
+    //   - tags: list (required)
+    //   - postedAt: timestamp (required)
+    //   - applicantsCount: number (required)
+    //
+    // Collection: applications
+    // Document ID: applicationId (auto-generated)
+    // Fields:
+    //   - id: string (required)
+    //   - jobId: string (required)
+    //   - seekerId: string (required, UID)
+    //   - recruiterId: string (required, UID)
+    //   - status: string (required, enum: ["pending", "reviewed", "interviewing", "accepted", "rejected"])
+    //   - appliedAt: timestamp (required)
+    //   - jobTitle: string (required)
+    //   - companyName: string (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner(authorId) {
+      return isAuthenticated() && request.auth.uid == authorId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "abhishekgoudapatil1407@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'email', 'fullName', 'role', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             data.role in ['seeker', 'recruiter'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return hasOnlyAllowedFields(['id', 'recruiterId', 'title', 'company', 'location', 'type', 'salary', 'description', 'tags', 'postedAt', 'applicantsCount']) &&
+             data.recruiterId == request.auth.uid &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200 &&
+             data.company is string && data.company.size() > 0 && data.company.size() < 200 &&
+             data.location is string && data.location.size() > 0 && data.location.size() < 200 &&
+             data.type in ["Full-time", "Part-time", "Contract", "Remote"] &&
+             data.salary is string && data.salary.size() > 0 && data.salary.size() < 100 &&
+             data.description is string && data.description.size() > 0 && data.description.size() < 5000 &&
+             data.tags is list && data.tags.size() <= 10 &&
+             data.postedAt is timestamp &&
+             data.applicantsCount is number;
+    }
+
+    function isValidApplication(data) {
+      return hasOnlyAllowedFields(['id', 'jobId', 'seekerId', 'recruiterId', 'status', 'appliedAt', 'jobTitle', 'companyName']) &&
+             data.seekerId == request.auth.uid &&
+             data.jobId is string &&
+             data.recruiterId is string &&
+             data.status in ["pending", "reviewed", "interviewing", "accepted", "rejected"] &&
+             data.appliedAt is timestamp &&
+             data.jobTitle is string &&
+             data.companyName is string;
+    }
+
+    // ===============================================================
+    // Match Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == resource.data.role;
+    }
+
+    match /jobs/{jobId} {
+      allow read: if true; // Jobs are public
+      allow create: if isAuthenticated() && isValidJob(request.resource.data);
+      allow update: if isDocOwner(resource.data.recruiterId) && isValidJob(request.resource.data);
+      allow delete: if isDocOwner(resource.data.recruiterId);
+    }
+
+    match /applications/{applicationId} {
+      allow read: if isAuthenticated() && (isDocOwner(resource.data.seekerId) || isDocOwner(resource.data.recruiterId));
+      allow create: if isAuthenticated() && isValidApplication(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (isDocOwner(resource.data.seekerId) && isValidApplication(request.resource.data) && request.resource.data.status == resource.data.status) ||
+        (isDocOwner(resource.data.recruiterId) && hasOnlyAllowedFields(['id', 'jobId', 'seekerId', 'recruiterId', 'status', 'appliedAt', 'jobTitle', 'companyName']) && request.resource.data.status in ["pending", "reviewed", "interviewing", "accepted", "rejected"])
+      );
+      allow delete: if isAuthenticated() && isDocOwner(resource.data.seekerId);
+    }
+  }
+}

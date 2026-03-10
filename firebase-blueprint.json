@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user profile information including role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "fullName": { "type": "string" },
+        "role": { "type": "string", "enum": ["seeker", "recruiter"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Job": {
+      "title": "Job Posting",
+      "description": "A job posting created by a recruiter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "recruiterId": { "type": "string" },
+        "title": { "type": "string" },
+        "company": { "type": "string" },
+        "location": { "type": "string" },
+        "type": { "type": "string", "enum": ["Full-time", "Part-time", "Contract", "Remote"] },
+        "salary": { "type": "string" },
+        "description": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "postedAt": { "type": "string", "format": "date-time" },
+        "applicantsCount": { "type": "integer" }
+      },
+      "required": ["recruiterId", "title", "company", "location", "type", "salary", "description", "postedAt"]
+    },
+    "Application": {
+      "title": "Job Application",
+      "description": "An application submitted by a seeker for a job.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "jobId": { "type": "string" },
+        "seekerId": { "type": "string" },
+        "recruiterId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "reviewed", "interviewing", "accepted", "rejected"] },
+        "appliedAt": { "type": "string", "format": "date-time" },
+        "jobTitle": { "type": "string" },
+        "companyName": { "type": "string" }
+      },
+      "required": ["jobId", "seekerId", "recruiterId", "status", "appliedAt", "jobTitle", "companyName"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile document."
+    },
+    "/jobs/{jobId}": {
+      "schema": "Job",
+      "description": "Job posting document."
+    },
+    "/applications/{applicationId}": {
+      "schema": "Application",
+      "description": "Job application document."
+    }
+  }
+}
